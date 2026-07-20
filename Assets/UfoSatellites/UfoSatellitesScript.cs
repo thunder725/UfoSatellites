@@ -15,6 +15,14 @@ public class UfoSatellitesScript : MonoBehaviour {
 	* Two One Counterclockwise = oo..o.
 	* Triple Gap = o.o.o.
 	*/
+
+
+    /*
+    * Rule Seed Support:
+    * 
+    * Change the Letters associated with each Pattern
+    */
+
     enum SatellitePatterns	{ TripleAdjacent, TwoOneClockwise, TwoOneCounterclockwise, TripleGap};
 	// 012 123 234 345 450 510
 	int[] AllowedPatternsTripleAdjacent = new int[18] { 0, 1, 2, 1, 2, 3, 2, 3, 4, 3, 4, 5, 0, 4, 5, 0, 1, 5};
@@ -53,18 +61,24 @@ public class UfoSatellitesScript : MonoBehaviour {
 	List<int> allSelectedSatellites;
 	bool rotationsAllowed = true;
 
+
+    // Post Ruleseet Support:
+    /// <summary> Strings of length 7 7 6 6 containing the allowed letters for each Pattern </summary>
+    string[] lettersPerPattern = new string[4];
+    int ruleseedSeed;
+    MonoRandom ruleseedRng;
+
+
     // Bomb & Module Variables
     public KMBombInfo bombInfos;
 	public KMBombModule thisBombModule;
     public KMAudio audioSystem;
+    public KMRuleSeedable ruleSeed;
 
     // Logging Data - Formatting & naming from Royal_Flu$h
     static int moduleIdCounter = 1;
     int moduleId;
     private bool moduleSolved;
-
-
-	public Material _test;
 
 
     // =-=-=-=-=-= DEFAULT FUNCTIONS =-=-=-=-=-=
@@ -177,8 +191,11 @@ public class UfoSatellitesScript : MonoBehaviour {
 		// Generate the 6 numbers that go on the satellite.
 		GenerateSatelliteNumbers();
 
-		// Read character from the Word and determine allowed Pattern
-		ReadTargetCharacter();
+        // Use Ruleseed
+        ApplyRuleseed();
+
+        // Read character from the Word and determine allowed Pattern
+        ReadTargetCharacter();
     }
 
     void ParseIndicators()
@@ -269,6 +286,67 @@ public class UfoSatellitesScript : MonoBehaviour {
         Debug.LogFormat("[UFO Satellites #{0}] Satellite numbers are {1}, {2}, {3}, {4}, {5} and {6}. Sum is {7}", moduleId, satelliteNumbers[0], satelliteNumbers[1], satelliteNumbers[2], satelliteNumbers[3], satelliteNumbers[4], satelliteNumbers[5], satelliteNumbersSum);
     }
 
+    void ApplyRuleseed()
+    {
+        ruleseedRng = ruleSeed.GetRNG();
+        ruleseedSeed = ruleseedRng.Seed;
+
+        if (ruleseedSeed == 1)
+        {
+            lettersPerPattern = new string[4] { "ACGLPWY", "HIMNORT", "BFJQUX", "DEKSVZ" };
+            return;
+        }
+
+        Debug.LogFormat("[UFO Satellites #{0}] Detected custom Ruleseed {1}. Shuffling letters.", moduleId, ruleseedSeed);
+
+        // Get all 26 letters in order
+        char[] letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".ToCharArray();
+
+        // Shuffle using Fisher-Yates shuffling
+        int _i = letters.Length;
+        int _index;
+        char _value;
+        while (_i > 1)
+        {
+            // Get an Index from ruleseed, within [0, _i[
+            _index = ruleseedRng.Next(0, _i);
+            _i--;
+
+            // Get the value from that Index
+            _value = letters[_index];
+            // Replace value at that index by the last value (we're stepping through)
+            letters[_index] = letters[_i];
+            // Replace the last value by that Index
+            letters[_i] = _value;
+        }
+
+        // Recombine all that in a big string
+        string finalShuffleString = letters.Join("");
+
+        // Prepare memory location
+        char[] answer;
+        int _length;
+        int startIndex;
+
+        // Get the correct letters, but sort them first
+        for (int i = 0; i < 4; i ++)
+        {
+            _length = i < 2 ? 7 : 6;
+            startIndex = i == 3 ? 20 : i * 7;
+
+            // i = 0 => Start Index = 0  => length = 7
+            // i = 1 => Start Index = 7  => length = 7
+            // i = 2 => Start Index = 14 => length = 6
+            // i = 3 => Start Index = 20 => length = 6
+
+            answer = finalShuffleString.Substring(startIndex, _length).ToCharArray();
+            Array.Sort(answer);
+            lettersPerPattern[i] = answer.Join("");
+        }
+        
+        Debug.LogFormat("[UFO Satellites #{0}] Patterns in order ask for {1}.", moduleId, lettersPerPattern.Join(", then "));
+    }
+
 	void ReadTargetCharacter()
 	{
 		int _length = concatenatedIndicators.Length;
@@ -280,7 +358,7 @@ public class UfoSatellitesScript : MonoBehaviour {
         Debug.LogFormat("[UFO Satellites #{0}] Read character number {1}, meaning character {2}. That character is {3}", moduleId, satelliteNumbersSum, (_indexToRead+1), readLetter);
         Debug.LogFormat("[UFO Satellites #{0}] Valid pattern to input is:", moduleId);
 
-        if (Regex.IsMatch(readLetter.ToString(), "[ACGLPWY]"))
+        if (Regex.IsMatch(readLetter.ToString(), '[' + lettersPerPattern[0] + ']'))
 		{
 			validSatellitePattern = SatellitePatterns.TripleAdjacent;
             
@@ -289,7 +367,7 @@ public class UfoSatellitesScript : MonoBehaviour {
             Debug.LogFormat("[UFO Satellites #{0}]   . .", moduleId);
             Debug.LogFormat("[UFO Satellites #{0}] Or 'Three adjacent Satellites'.", moduleId);
         }
-		else if (Regex.IsMatch(readLetter.ToString(), "[HIMNORT]"))
+		else if (Regex.IsMatch(readLetter.ToString(), '[' + lettersPerPattern[1] + ']'))
 		{
             validSatellitePattern = SatellitePatterns.TwoOneClockwise;
             Debug.LogFormat("[UFO Satellites #{0}]   X X", moduleId);
@@ -297,7 +375,7 @@ public class UfoSatellitesScript : MonoBehaviour {
             Debug.LogFormat("[UFO Satellites #{0}]   . X", moduleId);
             Debug.LogFormat("[UFO Satellites #{0}] Or 'Two adjacent Satellites, a gap of one clockwise, then another Satellite'.", moduleId);
         }
-        else if (Regex.IsMatch(readLetter.ToString(), "[BFJQUX]"))
+        else if (Regex.IsMatch(readLetter.ToString(), '[' + lettersPerPattern[2] + ']'))
         {
             validSatellitePattern = SatellitePatterns.TwoOneCounterclockwise;
             Debug.LogFormat("[UFO Satellites #{0}]   X X", moduleId);
