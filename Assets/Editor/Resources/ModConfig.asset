@@ -14,7 +14,7 @@ MonoBehaviour:
   id: UfoSatellites
   title: UFO Satellites
   author: thunder725
-  description: 'UFO Satellites - 1.2
+  description: 'UFO Satellites - 1.3
 
 
     Use concatenated indicators to press satellites in a specific pattern.
@@ -44,7 +44,13 @@ MonoBehaviour:
 
     =-= 1.2
 
-    - Added Ruleseed Support'
-  version: 1.1
+    - Added Ruleseed Support
+
+
+    =-= 1.3
+
+    - Expanded Ruleseed Support to also randomize indicator ordering, word to append
+    and append location condition.'
+  version: 1.3
   outputFolder: build
   previewImage: {fileID: 2800000, guid: f335ca7a0c2f83b4b894a3d226f8f17b, type: 3}

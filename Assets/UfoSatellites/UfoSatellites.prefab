@@ -2019,7 +2019,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: adf69c2de51bd3c43bbd9bc22578ee08, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  _seed: 725
+  _seed: 5420
 --- !u!114 &114696624720405076
 MonoBehaviour:
   m_ObjectHideFlags: 1
@@ -2145,7 +2145,7 @@ MonoBehaviour:
   secondPressSound: {fileID: 8300000, guid: 6e56f4a5e13fdb64b858c3065511f149, type: 3}
   thirdPressSound: {fileID: 8300000, guid: cff06d55471c7de46a543d4ee9856c0f, type: 3}
   completeSound: {fileID: 8300000, guid: be6fb355d20594641a5aba0c25afcf65, type: 3}
-  bombInfos: {fileID: 114497678476821442}
+  bombInfo: {fileID: 114497678476821442}
   thisBombModule: {fileID: 114208841272621400}
   audioSystem: {fileID: 114766087948012328}
   ruleSeed: {fileID: 114641093957019630}

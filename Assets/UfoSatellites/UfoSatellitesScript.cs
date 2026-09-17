@@ -21,17 +21,20 @@ public class UfoSatellitesScript : MonoBehaviour {
     * Rule Seed Support:
     * 
     * Change the Letters associated with each Pattern
+    * Change the word that gets appended
+    * Change the ordering of Indicators
+    * Change the appending placement condition
     */
 
     enum SatellitePatterns	{ TripleAdjacent, TwoOneClockwise, TwoOneCounterclockwise, TripleGap};
 	// 012 123 234 345 450 510
-	int[] AllowedPatternsTripleAdjacent = new int[18] { 0, 1, 2, 1, 2, 3, 2, 3, 4, 3, 4, 5, 0, 4, 5, 0, 1, 5};
+	readonly int[] AllowedPatternsTripleAdjacent = new int[18] { 0, 1, 2, 1, 2, 3, 2, 3, 4, 3, 4, 5, 0, 4, 5, 0, 1, 5};
 	// 013 124 235 340 451 502
-    int[] AllowedPatternsTwoOneClock = new int[18] { 0, 1, 3, 1, 2, 4, 2, 3, 5, 0, 3, 4, 1, 4, 5, 0, 2, 5};
+    readonly int[] AllowedPatternsTwoOneClock = new int[18] { 0, 1, 3, 1, 2, 4, 2, 3, 5, 0, 3, 4, 1, 4, 5, 0, 2, 5};
 	// 014 125 230 341 452 503
-    int[] AllowedPatternsTwoOneCounter = new int[18] { 0, 1, 4, 1, 2, 5, 0, 2, 3, 1, 3, 4, 2, 4, 5, 0, 3, 5 };
+    readonly int[] AllowedPatternsTwoOneCounter = new int[18] { 0, 1, 4, 1, 2, 5, 0, 2, 3, 1, 3, 4, 2, 4, 5, 0, 3, 5 };
 	// 024 135
-	int[] AllowedPatternsTripleGap = new int[6] { 0, 2, 4, 1, 3, 5 };
+	readonly int[] AllowedPatternsTripleGap = new int[6] { 0, 2, 4, 1, 3, 5 };
 
 
     // Physical Satellites
@@ -64,13 +67,39 @@ public class UfoSatellitesScript : MonoBehaviour {
 
     // Post Ruleseet Support:
     /// <summary> Strings of length 7 7 6 6 containing the allowed letters for each Pattern </summary>
-    string[] lettersPerPattern = new string[4];
-    int ruleseedSeed;
-    MonoRandom ruleseedRng;
+    string[] ruleseedLettersPerPattern = new string[4];
+    string[] appendConditionsLitteral = new string[22] {
+            "a Parallel port is present",
+            "a Serial port is present",
+            "a Stereo RCA port is present",
+            "a PS/2 port is present",
+            "a DVI-D port is present",
+            "a RJ-45 port is present",
+            "the module Satellite Flight is present",
+            "a SND indicator is present",
+            "a CLR indicator is present",
+            "a CAR indicator is present",
+            "an IND indicator is present",
+            "a FRQ indicator is present",
+            "a SIG indicator is present",
+            "a NSA indicator is present",
+            "a MSA indicator is present",
+            "a TRN indicator is present",
+            "a BOB indicator is present",
+            "a FRK indicator is present",
+            "an empty port plate is present",
+            "both AA and D batteries are present",
+            "another UFO Satellite module is present",
+            "the Serial Number contains a letter from “IRONMTH”"
+        };
+    string ruleseedWordToAppend;
+    int ruleseedConditionIndex;
+    Func<bool> ruleseedAppendToEndCondition;
+    bool ruleseedUseAlphabeticalOrder;
 
 
     // Bomb & Module Variables
-    public KMBombInfo bombInfos;
+    public KMBombInfo bombInfo;
 	public KMBombModule thisBombModule;
     public KMAudio audioSystem;
     public KMRuleSeedable ruleSeed;
@@ -181,144 +210,82 @@ public class UfoSatellitesScript : MonoBehaviour {
         timeAtSelection = new float[6];
 		satelliteNumbers = new int[6];
 
-        // Concatenation of the Indicators
+        // Use Ruleseed to determine the rules
+        ApplyRuleseed();
 
         ParseIndicators();
-
-		// Append "UFO" at the beggining or the end
-        AppendUfo();
+        AppendKeyword();
 
 		// Generate the 6 numbers that go on the satellite.
 		GenerateSatelliteNumbers();
-
-        // Use Ruleseed
-        ApplyRuleseed();
 
         // Read character from the Word and determine allowed Pattern
         ReadTargetCharacter();
     }
 
-    void ParseIndicators()
-	{
-		// Gather all Indicators
-        List<string> _AllIndicators = bombInfos.QueryWidgets(KMBombInfo.QUERYKEY_GET_INDICATOR, null);
-
-        concatenatedIndicators = string.Empty;
-
-		// Return immediately if we don't have any indicators.
-        if (_AllIndicators.Count == 0) 
-		{
-            Debug.LogFormat("[UFO Satellites #{0}] No indicators found.", moduleId);
-            return; 
-		}
-
-        // Sort alphabetically
-        _AllIndicators.Sort();
-
-        Debug.LogFormat("[UFO Satellites #{0}] Found {1} indicator(s).", moduleId, _AllIndicators.Count);
-
-
-
-		string _indicatorSubstring = string.Empty;
-        // Concatenate them in order
-        foreach (string _currentIndicator in _AllIndicators)
-		{
-			_indicatorSubstring = _currentIndicator.Substring(10, 3);
-
-            Debug.LogFormat("[UFO Satellites #{0}] Indicator with letters {1}.", moduleId, _indicatorSubstring);
-            concatenatedIndicators += _indicatorSubstring;
-        }
-
-    }
-
-	void AppendUfo()
-	{
-		// No need to query all ports, ask for the Parallel only.
-		if (bombInfos.IsPortPresent(Port.Parallel))
-		{
-            // Append "UFO" to the end if Parallel is present;
-            concatenatedIndicators += "UFO";
-
-            Debug.LogFormat("[UFO Satellites #{0}] Parallel port found. Appending UFO to the end. New word is {1}.", moduleId, concatenatedIndicators);
-        }
-		else
-		{
-            // Append "UFO" to the beggining if Parallel is absent;
-            concatenatedIndicators = string.Concat("UFO", concatenatedIndicators);
-
-            Debug.LogFormat("[UFO Satellites #{0}] Parallel port not found. Appending UFO to the beggining. New word is {1}.", moduleId, concatenatedIndicators);
-        }
-
-    }
-
-    void GenerateSatelliteNumbers()
-    {
-        /*
-		One could just generate 6 random numbers; but for the sake of Souvenir another method will be used.
-		Souvenir could give 4 numbers, 3 of which were present on Satellites, and ask which one was not present.
-		For this, we need to guarantee at least 1 number that is not present within 0-9 (we have 6 satellites, so that is already done)
-		and we need to guarantee that at least 3 different numbers appear.
-		That is the reason behind this slightly convoluted number generation method.
-		*/
-
-        List<int> _possibleNumbers = new List<int>{0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9};
-
-
-        int _pickedIndex = 0;
-		for (int i = 0; i < 6; i++)
-		{
-			// Pick one number
-			_pickedIndex = UnityEngine.Random.Range(0, _possibleNumbers.Count);
-
-			// Apply it
-            satelliteNumbers[i] = _possibleNumbers[_pickedIndex];
-			SatelliteTexts[i].text = satelliteNumbers[i].ToString();
-
-			// Increase the sum
-			satelliteNumbersSum += satelliteNumbers[i];
-
-			// Remove that picked index from the list to prevent repeats.
-			// Since there are 2 of each numbers, we are guaranteed at most 3 pairs of the same digit,
-			// which means we still have 3 different digits appear.
-			_possibleNumbers.RemoveAt(_pickedIndex);
-        }
-
-        Debug.LogFormat("[UFO Satellites #{0}] Satellite numbers are {1}, {2}, {3}, {4}, {5} and {6}. Sum is {7}", moduleId, satelliteNumbers[0], satelliteNumbers[1], satelliteNumbers[2], satelliteNumbers[3], satelliteNumbers[4], satelliteNumbers[5], satelliteNumbersSum);
-    }
-
     void ApplyRuleseed()
     {
-        ruleseedRng = ruleSeed.GetRNG();
-        ruleseedSeed = ruleseedRng.Seed;
+        MonoRandom Rng = ruleSeed.GetRNG();
+        int ruleseedSeed = Rng.Seed;
+
+        Debug.LogFormat("[UFO Satellites #{0}] Using Ruleseed {1}:", moduleId, ruleseedSeed);
 
         if (ruleseedSeed == 1)
         {
-            lettersPerPattern = new string[4] { "ACGLPWY", "HIMNORT", "BFJQUX", "DEKSVZ" };
+            ruleseedLettersPerPattern = new string[4] { "ACGLPWY", "HIMNORT", "BFJQUX", "DEKSVZ" };
+            ruleseedAppendToEndCondition = () => bombInfo.IsPortPresent(Port.Parallel);
+            ruleseedWordToAppend = "UFO";
+            ruleseedUseAlphabeticalOrder = true;
             return;
         }
 
-        Debug.LogFormat("[UFO Satellites #{0}] Detected custom Ruleseed {1}. Shuffling letters.", moduleId, ruleseedSeed);
+        // Indicator Ordering
+        ruleseedUseAlphabeticalOrder = Rng.Next(0, 2) == 0;
+        Debug.LogFormat("<UFO Satellites #{0}> Order in {1} order.", moduleId, ruleseedUseAlphabeticalOrder ? "Alphabetical": "Reverse Alphabetical");
 
+        // Word to append
+        string[] possibleAppendWords = new string[3] { "UFO", "IRON", "MOTH"};
+        ruleseedWordToAppend = possibleAppendWords[Rng.Next(0, 3)];
+        Debug.LogFormat("<UFO Satellites #{0}> Word to append is {1}.", moduleId, ruleseedWordToAppend);
+
+
+        // Append Conditions
+        Func<bool>[] appendConditions = new Func<bool>[22] {
+            () => bombInfo.IsPortPresent(Port.Parallel),
+            () => bombInfo.IsPortPresent(Port.Serial),
+            () => bombInfo.IsPortPresent(Port.StereoRCA),
+            () => bombInfo.IsPortPresent(Port.PS2),
+            () => bombInfo.IsPortPresent(Port.DVI),
+            () => bombInfo.IsPortPresent(Port.RJ45),
+            () => bombInfo.GetSolvableModuleIDs().Contains("satelliteFlight"),
+            () => bombInfo.IsIndicatorPresent(Indicator.SND),
+            () => bombInfo.IsIndicatorPresent(Indicator.CLR),
+            () => bombInfo.IsIndicatorPresent(Indicator.CAR),
+            () => bombInfo.IsIndicatorPresent(Indicator.IND),
+            () => bombInfo.IsIndicatorPresent(Indicator.FRQ),
+            () => bombInfo.IsIndicatorPresent(Indicator.SIG),
+            () => bombInfo.IsIndicatorPresent(Indicator.NSA),
+            () => bombInfo.IsIndicatorPresent(Indicator.MSA),
+            () => bombInfo.IsIndicatorPresent(Indicator.TRN),
+            () => bombInfo.IsIndicatorPresent(Indicator.BOB),
+            () => bombInfo.IsIndicatorPresent(Indicator.FRK),
+            () => bombInfo.GetPortPlates().Any(x => x.Length == 0),
+            () => bombInfo.GetBatteryCount(Battery.D) > 0 && bombInfo.GetBatteryCount(Battery.AA) > 0,
+            () => bombInfo.GetSolvableModuleIDs().Where(x => x == "UfoSatellites").Count() > 1,
+            () => Regex.IsMatch(bombInfo.GetSerialNumber(), "[IRONMTH]")
+        };
+
+        ruleseedConditionIndex = Rng.Next(0, appendConditions.Length);
+        ruleseedAppendToEndCondition = appendConditions[ruleseedConditionIndex];
+        Debug.LogFormat("<UFO Satellites #{0}> Selected append condition is {1}.", moduleId, appendConditionsLitteral[ruleseedConditionIndex]);
+
+
+
+        // Configuration Letters
         // Get all 26 letters in order
         char[] letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".ToCharArray();
 
-        // Shuffle using Fisher-Yates shuffling
-        int _i = letters.Length;
-        int _index;
-        char _value;
-        while (_i > 1)
-        {
-            // Get an Index from ruleseed, within [0, _i[
-            _index = ruleseedRng.Next(0, _i);
-            _i--;
-
-            // Get the value from that Index
-            _value = letters[_index];
-            // Replace value at that index by the last value (we're stepping through)
-            letters[_index] = letters[_i];
-            // Replace the last value by that Index
-            letters[_i] = _value;
-        }
+        Rng.ShuffleFisherYates(letters);
 
         // Recombine all that in a big string
         string finalShuffleString = letters.Join("");
@@ -341,13 +308,108 @@ public class UfoSatellitesScript : MonoBehaviour {
 
             answer = finalShuffleString.Substring(startIndex, _length).ToCharArray();
             Array.Sort(answer);
-            lettersPerPattern[i] = answer.Join("");
+            ruleseedLettersPerPattern[i] = answer.Join("");
         }
         
-        Debug.LogFormat("[UFO Satellites #{0}] Patterns in order ask for {1}.", moduleId, lettersPerPattern.Join(", then "));
+        Debug.LogFormat("<UFO Satellites #{0}> Patterns in order ask for {1}.", moduleId, ruleseedLettersPerPattern.Join(", then "));
     }
 
-	void ReadTargetCharacter()
+
+
+    void ParseIndicators()
+    {
+        // Gather all Indicators
+        List<string> _AllIndicators = bombInfo.GetIndicators().ToList();
+
+        concatenatedIndicators = string.Empty;
+
+        // Return immediately if we don't have any indicators.
+        if (_AllIndicators.Count == 0)
+        {
+            Debug.LogFormat("[UFO Satellites #{0}] No indicators found.", moduleId);
+            return;
+        }
+        else if (_AllIndicators.Count == 1)
+        {
+            Debug.LogFormat("[UFO Satellites #{0}] Found only indicator {1}.", moduleId, _AllIndicators[0]);
+            concatenatedIndicators = _AllIndicators[0];
+        }
+        else
+        {
+            Debug.LogFormat("[UFO Satellites #{0}] Found {1} indicators: {2}", moduleId, _AllIndicators.Count, _AllIndicators.Join(", "));
+
+            // Sort alphabetically
+            _AllIndicators.Sort();
+
+            // Maybe because of ruleseed we must reverse the alphabetical order
+            if (ruleseedUseAlphabeticalOrder == false)
+            {
+                _AllIndicators.Reverse();
+            }
+
+            concatenatedIndicators = _AllIndicators.Join("");
+        }
+    }
+
+    void AppendKeyword()
+    {
+        // Check the condition
+        if (ruleseedAppendToEndCondition.Invoke())
+        {
+            // Append word to the end
+            concatenatedIndicators += ruleseedWordToAppend;
+
+            Debug.LogFormat("[UFO Satellites #{0}] Condition “{1}” is true. Appending {2} to the end. New concatenated word is {3}.",
+                moduleId, appendConditionsLitteral[ruleseedConditionIndex], ruleseedWordToAppend, concatenatedIndicators);
+        }
+        else
+        {
+            // Append word to the beggining;
+            concatenatedIndicators = string.Concat(ruleseedWordToAppend, concatenatedIndicators);
+
+            Debug.LogFormat("[UFO Satellites #{0}] Condition “{1}” is false. Appending {2} to the beginning. New concatenated word is {3}.",
+                moduleId, appendConditionsLitteral[ruleseedConditionIndex], ruleseedWordToAppend, concatenatedIndicators);
+        }
+
+    }
+
+    void GenerateSatelliteNumbers()
+    {
+        /*
+		One could just generate 6 random numbers; but for the sake of Souvenir another method will be used.
+		Souvenir could give 4 numbers, 3 of which were present on Satellites, and ask which one was not present.
+		For this, we need to guarantee at least 1 number that is not present within 0-9 (we have 6 satellites, so that is already done)
+		and we need to guarantee that at least 3 different numbers appear.
+		That is the reason behind this slightly convoluted number generation method.
+		*/
+
+        List<int> _possibleNumbers = new List<int> { 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9 };
+
+
+        int _pickedIndex = 0;
+        for (int i = 0; i < 6; i++)
+        {
+            // Pick one number
+            _pickedIndex = UnityEngine.Random.Range(0, _possibleNumbers.Count);
+
+            // Apply it
+            satelliteNumbers[i] = _possibleNumbers[_pickedIndex];
+            SatelliteTexts[i].text = satelliteNumbers[i].ToString();
+
+            // Increase the sum
+            satelliteNumbersSum += satelliteNumbers[i];
+
+            // Remove that picked index from the list to prevent repeats.
+            // Since there are 2 of each numbers, we are guaranteed at most 3 pairs of the same digit,
+            // which means we still have 3 different digits appear.
+            _possibleNumbers.RemoveAt(_pickedIndex);
+        }
+
+        Debug.LogFormat("[UFO Satellites #{0}] Satellite numbers are {1}, {2}, {3}, {4}, {5} and {6}. Sum is {7}", moduleId, satelliteNumbers[0], satelliteNumbers[1], satelliteNumbers[2], satelliteNumbers[3], satelliteNumbers[4], satelliteNumbers[5], satelliteNumbersSum);
+    }
+
+
+    void ReadTargetCharacter()
 	{
 		int _length = concatenatedIndicators.Length;
 
@@ -355,10 +417,11 @@ public class UfoSatellitesScript : MonoBehaviour {
 
         readLetter = concatenatedIndicators[_indexToRead];
 
-        Debug.LogFormat("[UFO Satellites #{0}] Read character number {1}, meaning character {2}. That character is {3}", moduleId, satelliteNumbersSum, (_indexToRead+1), readLetter);
+        Debug.LogFormat("[UFO Satellites #{0}] Read character number {1}, meaning character {2}. That character is {3}",
+            moduleId, satelliteNumbersSum, (_indexToRead+1), readLetter);
         Debug.LogFormat("[UFO Satellites #{0}] Valid pattern to input is:", moduleId);
 
-        if (Regex.IsMatch(readLetter.ToString(), '[' + lettersPerPattern[0] + ']'))
+        if (Regex.IsMatch(readLetter.ToString(), '[' + ruleseedLettersPerPattern[0] + ']'))
 		{
 			validSatellitePattern = SatellitePatterns.TripleAdjacent;
             
@@ -367,7 +430,7 @@ public class UfoSatellitesScript : MonoBehaviour {
             Debug.LogFormat("[UFO Satellites #{0}]   . .", moduleId);
             Debug.LogFormat("[UFO Satellites #{0}] Or 'Three adjacent Satellites'.", moduleId);
         }
-		else if (Regex.IsMatch(readLetter.ToString(), '[' + lettersPerPattern[1] + ']'))
+		else if (Regex.IsMatch(readLetter.ToString(), '[' + ruleseedLettersPerPattern[1] + ']'))
 		{
             validSatellitePattern = SatellitePatterns.TwoOneClockwise;
             Debug.LogFormat("[UFO Satellites #{0}]   X X", moduleId);
@@ -375,7 +438,7 @@ public class UfoSatellitesScript : MonoBehaviour {
             Debug.LogFormat("[UFO Satellites #{0}]   . X", moduleId);
             Debug.LogFormat("[UFO Satellites #{0}] Or 'Two adjacent Satellites, a gap of one clockwise, then another Satellite'.", moduleId);
         }
-        else if (Regex.IsMatch(readLetter.ToString(), '[' + lettersPerPattern[2] + ']'))
+        else if (Regex.IsMatch(readLetter.ToString(), '[' + ruleseedLettersPerPattern[2] + ']'))
         {
             validSatellitePattern = SatellitePatterns.TwoOneCounterclockwise;
             Debug.LogFormat("[UFO Satellites #{0}]   X X", moduleId);
